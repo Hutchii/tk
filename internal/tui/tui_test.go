@@ -87,8 +87,17 @@ func TestCalendarMoveAndDone(t *testing.T) {
 		t.Fatalf("x: done_at %q planned %q", got.DoneAt, got.Planned)
 	}
 	m = press(t, m, "]")
-	if reread(t, s, a.ID).Planned != today {
-		t.Error("] moved a done task")
+	if got := reread(t, s, a.ID); got.DoneAt != today || got.Planned != today {
+		t.Errorf("] moved a done task past today: done_at %q planned %q", got.DoneAt, got.Planned)
+	}
+	yesterday := store.AddDays(today, -1)
+	m = press(t, m, "[")
+	if got := reread(t, s, a.ID); got.DoneAt != yesterday || got.Planned != yesterday {
+		t.Fatalf("[ on a done task: done_at %q planned %q, want both %q", got.DoneAt, got.Planned, yesterday)
+	}
+	m = press(t, m, "]")
+	if got := reread(t, s, a.ID); got.DoneAt != today || got.Planned != today {
+		t.Fatalf("] back to today: done_at %q planned %q", got.DoneAt, got.Planned)
 	}
 	m = press(t, m, "x")
 	if reread(t, s, a.ID).DoneAt != "" {

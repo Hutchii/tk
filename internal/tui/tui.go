@@ -530,17 +530,27 @@ func (m model) taskKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// moveDay shifts a task one day. Left of today is the backlog; done tasks
-// stay on the day they were done.
+// moveDay shifts a task one day. Left of today is the backlog. A done task (a
+// published post) moves its done day and planned day together, into the past
+// but never past today: that is how a post marked on the wrong day is fixed
+// without undoing it, which used to drop it in the backlog with no date.
 func (m *model) moveDay(forward bool) {
 	cur, ok := m.current()
 	if !ok {
 		return
 	}
-	errDone := errors.New("done tasks stay on the day they were done (x to undo)")
+	errFuture := errors.New("a done task cannot be done after today")
 	m.update(cur.ID, "", func(t *store.Task) error {
 		if t.Done() {
-			return errDone
+			day := store.AddDays(t.DoneAt, -1)
+			if forward {
+				day = store.AddDays(t.DoneAt, 1)
+			}
+			if day > m.today {
+				return errFuture
+			}
+			t.DoneAt, t.Planned = day, day
+			return nil
 		}
 		day := store.Place(*t, m.today).Day
 		switch {

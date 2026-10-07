@@ -46,7 +46,7 @@ Where a task shows up:
 | `a` | add: `title @project ^day !deadline` |
 | `x` / space | toggle done |
 | `p` / `u` | set planned day / deadline |
-| `[` `]` | move a task a day back or forward |
+| `[` `]` | move a task a day back or forward; a done task (published post) moves its done day, never past today |
 | `e` | edit the description in `$VISUAL`, `$EDITOR` or nvim |
 | enter | read the rendered description |
 | `r` / `m` / `X` | rename / move to project / delete |

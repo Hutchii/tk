@@ -109,7 +109,7 @@ func (m model) helpView() string {
 		{"", ""},
 		{"", "calendar"},
 		{"h j k l / arrows", "move; left of the first day goes back in time"},
-		{"[ ]", "move task a day back / forward (left of today = backlog)"},
+		{"[ ]", "move task a day back / forward (left of today = backlog; a done one moves its done day)"},
 		{", .", "scroll days"},
 		{"g", "back to today"},
 		{"b", "backlog"},
