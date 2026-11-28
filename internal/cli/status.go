@@ -1,0 +1,145 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/hutchii/tk/internal/checklist"
+	"github.com/hutchii/tk/internal/store"
+)
+
+type statusOut struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	State string `json:"state"`
+	List  string `json:"list,omitempty"`
+	checklist.Doc
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// status prints every box of a task, or of the file its `List:` line names,
+// so "where are we" reads the same in any repo and any chat. The boxes live in
+// one place only; this command never writes.
+func status(s *store.Store, t store.Task, asJSON bool, w io.Writer) error {
+	o := statusOut{ID: t.ID, Title: t.Title, State: taskState(t)}
+	text := t.Body
+	if p := checklist.ListPath(t.Body); p != "" {
+		if rest, ok := strings.CutPrefix(p, "~/"); ok {
+			if home, err := os.UserHomeDir(); err == nil {
+				p = filepath.Join(home, rest)
+			}
+		}
+		if !filepath.IsAbs(p) {
+			// Relative to the task's repo, never the shell's folder, so the
+			// answer is the same wherever tk runs.
+			repo := s.RepoPath(t.Project)
+			if repo == "" {
+				return fmt.Errorf("task %s: List: %s is not an absolute path and project %s has no repo", t.ID, p, t.Project)
+			}
+			p = filepath.Join(repo, p)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return fmt.Errorf("task %s names list %s on its List: line, which cannot be read: %v", t.ID, p, err)
+		}
+		o.List, text = p, string(b)
+	}
+	o.Doc = checklist.Parse(text)
+	if o.List != "" {
+		// The task's own Next/Waiting lines are a second copy of the list's;
+		// show them only when the list has none, and say so.
+		if own := checklist.Parse(t.Body).Notes; len(o.Notes) == 0 && len(own) > 0 {
+			o.Warnings = append(o.Warnings, "Next/Waiting lines are in the task, not the list file: move them to the list")
+		}
+	}
+	o.Warnings = append(o.Warnings, crossCheck(s, t.ID, o.Doc)...)
+
+	if asJSON {
+		return writeJSON(w, o)
+	}
+	fmt.Fprintf(w, "%s  %s  (%s)\n", o.ID, o.Title, o.State)
+	if o.List != "" {
+		fmt.Fprintf(w, "list: %s\n", o.List)
+	}
+	for _, n := range o.Notes {
+		fmt.Fprintln(w, n)
+	}
+	if len(o.Sections) == 0 {
+		fmt.Fprintln(w, "\nno boxes found (an item is a line starting \"- [ ]\")")
+	}
+	for _, sec := range o.Sections {
+		title := sec.Title
+		if title == "" {
+			title = "Items"
+		}
+		fmt.Fprintf(w, "\n%s   %s\n", title, checklist.Counts(sec.Count))
+		for _, it := range sec.Items {
+			indent := "  "
+			if it.Sub {
+				indent = "      "
+			}
+			fmt.Fprintf(w, "%s%s %s\n", indent, checklist.Marks[it.State], it.Text)
+		}
+	}
+	fmt.Fprintf(w, "\nTotal: %s\n", checklist.Counts(o.Total))
+	if len(o.Warnings) > 0 {
+		fmt.Fprintln(w, "\nWarnings:")
+		for _, x := range o.Warnings {
+			fmt.Fprintf(w, "  ⚠ %s\n", x)
+		}
+	}
+	return nil
+}
+
+func taskState(t store.Task) string {
+	switch {
+	case t.Closed != "":
+		return "closed " + t.DoneAt + ": " + t.Closed
+	case t.Done():
+		return "done " + t.DoneAt
+	case t.Planned == "":
+		return "open, no day planned"
+	}
+	return "open, planned " + t.Planned
+}
+
+// crossCheck flags an item whose named tk task disagrees with its box: an open
+// item whose task tk shows done is the 28.11 case (1hh81r), where tk claimed
+// finished work that was only merged.
+func crossCheck(s *store.Store, self string, d checklist.Doc) []string {
+	var warns []string
+	seen := map[string]bool{}
+	for _, sec := range d.Sections {
+		for _, it := range sec.Items {
+			if it.Sub {
+				continue
+			}
+			for _, id := range checklist.TaskIDs(it.Text) {
+				if id == self || seen[id+string(it.State)] {
+					continue
+				}
+				seen[id+string(it.State)] = true
+				t, err := s.Get(id)
+				if err != nil || t.ID != id {
+					continue
+				}
+				short := it.Text
+				if r := []rune(short); len(r) > 60 {
+					short = string(r[:60]) + "..."
+				}
+				switch {
+				case (it.State == checklist.Open || it.State == checklist.Later) && t.Done() && t.Closed == "":
+					warns = append(warns, fmt.Sprintf("%s is done in tk but its item is %s: %q (close it: tk close %s \"merged into %s\", or tick the item)", id, it.State, short, id, self))
+				case it.State == checklist.Done && !t.Done():
+					warns = append(warns, fmt.Sprintf("%s is open in tk but its item is done: %q", id, short))
+				case it.State == checklist.Closed && !t.Done():
+					warns = append(warns, fmt.Sprintf("%s is open in tk but its item is closed: %q (tk close %s \"<why>\")", id, short, id))
+				}
+			}
+		}
+	}
+	return warns
+}

@@ -29,8 +29,11 @@ type Task struct {
 	Deadline string `yaml:"deadline,omitempty"`
 	Planned  string `yaml:"planned,omitempty"`
 	DoneAt   string `yaml:"done_at,omitempty"`
-	URL      string `yaml:"url,omitempty"`
-	Created  string `yaml:"created"`
+	// Closed is why a finished task was not done (merged, dropped). It is set
+	// together with DoneAt, so every "is it finished" check still works.
+	Closed  string `yaml:"closed,omitempty"`
+	URL     string `yaml:"url,omitempty"`
+	Created string `yaml:"created"`
 
 	// Extra keeps frontmatter keys tk doesn't know, so a hand-added field
 	// survives the next save. YAML comments are still lost.

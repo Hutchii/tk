@@ -1,0 +1,115 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func addTask(t *testing.T, title, desc string) string {
+	t.Helper()
+	out, err := run(t, desc, "add", title, "-p", "demo", "--desc", "-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Fields(out)[1]
+}
+
+func TestCloseShowsClosedAndUndoClearsIt(t *testing.T) {
+	t.Setenv("TK_DIR", t.TempDir())
+	id := addTask(t, "Old task", "x")
+	if _, err := run(t, "", "close", id); err == nil {
+		t.Fatal("close without a reason accepted")
+	}
+	if _, err := run(t, "", "close", id, "merged into 1abcde"); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := run(t, "", "list", "--done")
+	if !strings.Contains(out, "[-]") || !strings.Contains(out, "merged into 1abcde") {
+		t.Fatalf("list does not show closed: %q", out)
+	}
+	out, _ = run(t, "", "show", id)
+	if !strings.Contains(out, "closed: merged into 1abcde") {
+		t.Fatalf("show: %q", out)
+	}
+	run(t, "", "undo", id)
+	out, _ = run(t, "", "show", id)
+	if strings.Contains(out, "closed") || strings.Contains(out, "done:") {
+		t.Fatalf("undo left state: %q", out)
+	}
+	// done after close is a plain done.
+	run(t, "", "close", id, "dropped")
+	run(t, "", "done", id)
+	if out, _ = run(t, "", "show", id); strings.Contains(out, "closed") {
+		t.Fatalf("done kept closed: %q", out)
+	}
+}
+
+func TestStatusOwnBoxesAndListFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TK_DIR", filepath.Join(dir, "tasks"))
+	own := addTask(t, "Plan task", "Phases:\n- [x] 1 one\n- [ ] 2 two\nNext session: start 2\n")
+	out, err := run(t, "", "status", own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Next session: start 2", "✅ 1 one", "⬜ 2 two", "Total: 1 ✅  1 ⬜"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in\n%s", want, out)
+		}
+	}
+
+	merged := addTask(t, "Merged old task", "x")
+	run(t, "", "done", merged)
+	list := filepath.Join(dir, "list.md")
+	os.WriteFile(list, []byte("Next: A2\n## A. Faults\n- [x] A1 done one\n- [ ] A2 open one (was "+merged+")\n## Notes\ntext\n"), 0o644)
+	big := addTask(t, "List task", "List: "+list+"\nNext session: stale copy\n")
+	out, err = run(t, "", "status", big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"list: " + list, "Next: A2", "A. Faults   1 ✅  1 ⬜", merged + " is done in tk but its item is open"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "stale copy") || strings.Contains(out, "Notes") {
+		t.Fatalf("task's own note or an empty section printed:\n%s", out)
+	}
+	// Closing the merged task clears the warning.
+	run(t, "", "close", merged, "merged into "+big)
+	if out, _ = run(t, "", "status", big); strings.Contains(out, "Warnings") {
+		t.Fatalf("warning after close:\n%s", out)
+	}
+
+	os.Remove(list)
+	if _, err := run(t, "", "status", big); err == nil || !strings.Contains(err.Error(), "List: line") {
+		t.Fatalf("missing list file: %v", err)
+	}
+}
+
+func TestCloseNeedsReasonAndRelativeListAndClosedItem(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TK_DIR", filepath.Join(dir, "tasks"))
+	id := addTask(t, "x", "x")
+	if _, err := run(t, "", "close", id, "  "); err == nil {
+		t.Fatal("blank reason accepted")
+	}
+	if out, _ := run(t, "", "show", id); strings.Contains(out, "done:") {
+		t.Fatalf("blank close wrote a done: %q", out)
+	}
+	// A relative List: path resolves in the task's repo, not the shell folder.
+	repo := filepath.Join(dir, "repo")
+	os.MkdirAll(filepath.Join(repo, "docs"), 0o755)
+	os.WriteFile(filepath.Join(dir, "tasks", "projects.yaml"), []byte("demo: "+repo+"\n"), 0o644)
+	os.WriteFile(filepath.Join(repo, "docs", "l.md"), []byte("## A\n- [-] "+id+" dropped (closed: x)\n"), 0o644)
+	big := addTask(t, "List task", "List: docs/l.md\n")
+	out, err := run(t, "", "status", big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, id+" is open in tk but its item is closed") {
+		t.Fatalf("closed item with open task not warned:\n%s", out)
+	}
+}

@@ -21,14 +21,18 @@ const usage = `tk - terminal task planner
   tk day <day> [--json]      one day (t, m, +3, fri, 2026-10-12)
   tk list [-p project] [--done|--all] [--json]
   tk show <id> [--json]      full task with description and repo path
+  tk status <id> [--json]    every box of the task, or of the file on its List: line
   tk add <title> -p <project> [--plan <day>] [--deadline <day>] [--desc <text>|--desc -]
   tk plan <id> <day|none>
   tk deadline <id> <day|none>
   tk done <id> [--on <day>]  mark done today, or on that day
-  tk undo <id>               mark not done
+  tk close <id> <why>        finished without doing it (merged, dropped)
+  tk undo <id>               mark not done (clears closed too)
   tk edit <id> [--title t] [-p project] [--desc <text>|--desc -]
   tk rm <id>
   tk projects [--json]
+
+Boxes: [ ] open, [x] done, [>] later, [-] closed (not doing it).
 
 --desc - reads the description from stdin. Data lives in $TK_DIR or ~/tasks.
 
@@ -54,6 +58,7 @@ type out struct {
 	Planned     string `json:"planned,omitempty"`
 	Deadline    string `json:"deadline,omitempty"`
 	DoneAt      string `json:"done_at,omitempty"`
+	Closed      string `json:"closed,omitempty"`
 	CarriedFrom string `json:"carried_from,omitempty"`
 	File        string `json:"file"`
 	Description string `json:"description,omitempty"`
@@ -162,7 +167,7 @@ func Run(args []string, stdin io.Reader, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "  (%s)", o.Repo)
 		}
 		fmt.Fprintln(stdout)
-		for _, kv := range [][2]string{{"platform", o.Platform}, {"status", o.Status}, {"url", o.URL}, {"planned", o.Planned}, {"carried from", o.CarriedFrom}, {"deadline", o.Deadline}, {"done", o.DoneAt}} {
+		for _, kv := range [][2]string{{"platform", o.Platform}, {"status", o.Status}, {"url", o.URL}, {"planned", o.Planned}, {"carried from", o.CarriedFrom}, {"deadline", o.Deadline}, {"done", o.DoneAt}, {"closed", o.Closed}} {
 			if kv[1] != "" {
 				fmt.Fprintf(stdout, "%s: %s\n", kv[0], kv[1])
 			}
@@ -224,11 +229,13 @@ func Run(args []string, stdin io.Reader, stdout io.Writer) error {
 		t, err := s.Update(pos[0], func(t *store.Task) error {
 			if cmd == "done" {
 				t.DoneAt = on
+				t.Closed = ""
 				if v := flags["url"]; v != "" {
 					t.URL = v
 				}
 			} else {
 				t.DoneAt = ""
+				t.Closed = ""
 			}
 			return nil
 		})
@@ -237,6 +244,34 @@ func Run(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "%s %s  %s\n", t.ID, cmd, t.Title)
 		return nil
+
+	case "close":
+		if len(pos) < 2 {
+			return errors.New(`usage: tk close <id> <why>, e.g. tk close 1abc12 "merged into 1xyz34"`)
+		}
+		why := strings.TrimSpace(strings.Join(pos[1:], " "))
+		if why == "" {
+			// An empty reason would save a plain done, the false "finished"
+			// that close exists to prevent.
+			return errors.New("tk close needs a reason, e.g. \"merged into 1xyz34\"")
+		}
+		t, err := s.Update(pos[0], func(t *store.Task) error {
+			t.DoneAt = today
+			t.Closed = why
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "%s closed  %s (%s)\n", t.ID, t.Title, why)
+		return nil
+
+	case "status":
+		t, err := one(s, pos)
+		if err != nil {
+			return err
+		}
+		return status(s, t, asJSON, stdout)
 
 	case "edit":
 		if len(pos) != 1 {
@@ -401,7 +436,7 @@ func view(s *store.Store, t store.Task, p store.Placement, withBody bool) out {
 	o := out{
 		ID: t.ID, Title: t.Title, Project: t.Project, Repo: s.RepoPath(t.Project),
 		Platform: t.Platform, Status: t.Status, URL: t.URL,
-		Planned: t.Planned, Deadline: t.Deadline, DoneAt: t.DoneAt,
+		Planned: t.Planned, Deadline: t.Deadline, DoneAt: t.DoneAt, Closed: t.Closed,
 		CarriedFrom: p.CarriedFrom, File: t.Path,
 	}
 	if withBody {
@@ -413,7 +448,9 @@ func view(s *store.Store, t store.Task, p store.Placement, withBody bool) out {
 func printList(w io.Writer, list []out, today string) {
 	for _, o := range list {
 		box := "[ ]"
-		if o.DoneAt != "" {
+		if o.Closed != "" {
+			box = "[-]"
+		} else if o.DoneAt != "" {
 			box = "[x]"
 		}
 		var tags []string
@@ -429,7 +466,9 @@ func printList(w io.Writer, list []out, today string) {
 			}
 			tags = append(tags, mark+store.LongLabel(o.Deadline))
 		}
-		if o.DoneAt != "" {
+		if o.Closed != "" {
+			tags = append(tags, "closed "+store.Label(o.DoneAt)+": "+o.Closed)
+		} else if o.DoneAt != "" {
 			tags = append(tags, "done "+store.Label(o.DoneAt))
 		}
 		project := o.Project

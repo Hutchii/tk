@@ -579,7 +579,9 @@ func (m *model) openDetail(id string) {
 	if t.Deadline != "" {
 		meta("deadline", store.LongLabel(t.Deadline), deadlineStyle(store.Deadline(t, m.today)))
 	}
-	if t.Done() {
+	if t.Done() && t.Closed != "" {
+		meta("closed", store.LongLabel(t.DoneAt)+" - "+t.Closed, sDim)
+	} else if t.Done() {
 		meta("done", store.LongLabel(t.DoneAt), sGreen)
 	}
 	meta("url", t.URL, sBase)

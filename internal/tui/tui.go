@@ -573,6 +573,9 @@ func (m *model) moveDay(forward bool) {
 
 func (m *model) toggleDone(id string) {
 	t, ok := m.update(id, "", func(t *store.Task) error {
+		// Either way a closed reason no longer holds: un-ticking reopens the
+		// task, ticking makes it a plain done.
+		t.Closed = ""
 		if t.Done() {
 			t.DoneAt = ""
 		} else {
