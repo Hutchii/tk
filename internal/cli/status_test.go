@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,5 +112,27 @@ func TestCloseNeedsReasonAndRelativeListAndClosedItem(t *testing.T) {
 	}
 	if !strings.Contains(out, id+" is open in tk but its item is closed") {
 		t.Fatalf("closed item with open task not warned:\n%s", out)
+	}
+}
+
+func TestStatusJSON(t *testing.T) {
+	t.Setenv("TK_DIR", t.TempDir())
+	id := addTask(t, "j", "- [x] 1 one\n- [>] 2 two\n")
+	out, err := run(t, "", "status", id, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		ID       string
+		Total    map[string]int
+		Sections []struct {
+			Items []struct{ State, Text string }
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err, out)
+	}
+	if got.ID != id || got.Total["done"] != 1 || got.Total["later"] != 1 || got.Sections[0].Items[1].State != "later" {
+		t.Fatalf("%+v", got)
 	}
 }
