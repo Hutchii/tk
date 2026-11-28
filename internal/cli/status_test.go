@@ -136,3 +136,13 @@ func TestStatusJSON(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestCloseKeepsAnEarlierDoneDate(t *testing.T) {
+	t.Setenv("TK_DIR", t.TempDir())
+	id := addTask(t, "x", "x")
+	run(t, "", "done", id, "--on", "2026-11-23")
+	run(t, "", "close", id, "merged into 1abcde")
+	if out, _ := run(t, "", "show", id); !strings.Contains(out, "done: 2026-11-23") || !strings.Contains(out, "closed: merged") {
+		t.Fatalf("%q", out)
+	}
+}

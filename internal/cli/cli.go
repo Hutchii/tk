@@ -256,7 +256,11 @@ func Run(args []string, stdin io.Reader, stdout io.Writer) error {
 			return errors.New("tk close needs a reason, e.g. \"merged into 1xyz34\"")
 		}
 		t, err := s.Update(pos[0], func(t *store.Task) error {
-			t.DoneAt = today
+			// A task already finished keeps its date: closing says how it
+			// ended, not when.
+			if t.DoneAt == "" {
+				t.DoneAt = today
+			}
 			t.Closed = why
 			return nil
 		})
