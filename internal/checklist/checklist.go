@@ -15,12 +15,15 @@ const (
 	Done   State = "done"
 	Later  State = "later"
 	Closed State = "closed"
+	// Waiting: nothing to do until a date comes or someone else acts, so it
+	// never reads as the owner's work (owner, 2026-11-29).
+	Waiting State = "waiting"
 )
 
 // Order is how counts print, most useful first.
-var Order = []State{Done, Open, Later, Closed}
+var Order = []State{Done, Open, Waiting, Later, Closed}
 
-var Marks = map[State]string{Done: "✅", Open: "⬜", Later: "⏸️", Closed: "✖️"}
+var Marks = map[State]string{Done: "✅", Open: "⬜", Waiting: "⏳", Later: "⏸️", Closed: "✖️"}
 
 type Item struct {
 	State State  `json:"state"`
@@ -43,7 +46,7 @@ type Doc struct {
 	Total    map[State]int `json:"total"`
 }
 
-var box = regexp.MustCompile(`^(\s*)(?:[-*+]|\d+\.) \[([ xX>\-])\](?: (.*))?$`)
+var box = regexp.MustCompile(`^(\s*)(?:[-*+]|\d+\.) \[([ xX>~\-])\](?: (.*))?$`)
 var fence = regexp.MustCompile("^\\s*(`{3,}|~{3,})")
 var heading = regexp.MustCompile(`^#{2,3} (.+)$`)
 var note = regexp.MustCompile(`^(Next|Waiting)[^:]{0,20}:`)
@@ -56,6 +59,8 @@ func stateOf(c string) State {
 		return Later
 	case "-":
 		return Closed
+	case "~":
+		return Waiting
 	}
 	return Open
 }

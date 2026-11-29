@@ -115,6 +115,24 @@ func TestCloseNeedsReasonAndRelativeListAndClosedItem(t *testing.T) {
 	}
 }
 
+// A waiting item whose task is already done is as stale as an open one.
+func TestStatusWarnsWaitingItemOfDoneTask(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TK_DIR", dir)
+	merged := addTask(t, "Waited task", "x")
+	run(t, "", "done", merged)
+	id := addTask(t, "List", "- [~] B1 waiting one (was "+merged+")\n")
+	out, err := run(t, "", "status", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"⏳ B1 waiting one", "1 ⏳", merged + " is done in tk but its item is waiting"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in\n%s", want, out)
+		}
+	}
+}
+
 func TestStatusJSON(t *testing.T) {
 	t.Setenv("TK_DIR", t.TempDir())
 	id := addTask(t, "j", "- [x] 1 one\n- [>] 2 two\n")

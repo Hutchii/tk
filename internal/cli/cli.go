@@ -32,7 +32,8 @@ const usage = `tk - terminal task planner
   tk rm <id>
   tk projects [--json]
 
-Boxes: [ ] open, [x] done, [>] later, [-] closed (not doing it).
+Boxes: [ ] open, [x] done, [~] waiting (on a date or someone else), [>] later,
+[-] closed (not doing it).
 
 --desc - reads the description from stdin. Data lives in $TK_DIR or ~/tasks.
 

@@ -16,6 +16,7 @@ const list = "status: open\n" +
 	"  - [x] sub step\n" +
 	"- [>] A3 Prices (later: waits on 9.12)\n" +
 	"- [-] A4 Old idea (closed: dropped 28.11)\n" +
+	"- [~] A5 Bing read (waiting: 5.12)\n" +
 	"Next: inside a section is not a note\n" +
 	"## How items are checked\n" +
 	"```\n- [ ] example in a fence\n```\n" +
@@ -32,17 +33,17 @@ func TestParseStatesSectionsAndNotes(t *testing.T) {
 		t.Fatalf("sections %+v", d.Sections)
 	}
 	a := d.Sections[0]
-	want := map[State]int{Done: 1, Open: 1, Later: 1, Closed: 1}
+	want := map[State]int{Done: 1, Open: 1, Waiting: 1, Later: 1, Closed: 1}
 	if !reflect.DeepEqual(a.Count, want) {
 		t.Fatalf("A count %v", a.Count)
 	}
-	if len(a.Items) != 5 || !a.Items[2].Sub || a.Items[2].State != Done {
+	if len(a.Items) != 6 || a.Items[5].State != Waiting || !a.Items[2].Sub || a.Items[2].State != Done {
 		t.Fatalf("sub step not kept as a sub item: %+v", a.Items)
 	}
 	if d.Total[Done] != 2 || d.Total[Open] != 1 {
 		t.Fatalf("total %v (fenced example or sub step counted?)", d.Total)
 	}
-	if got := Counts(a.Count); got != "1 ✅  1 ⬜  1 ⏸️  1 ✖️" {
+	if got := Counts(a.Count); got != "1 ✅  1 ⬜  1 ⏳  1 ⏸️  1 ✖️" {
 		t.Fatalf("counts %q", got)
 	}
 }

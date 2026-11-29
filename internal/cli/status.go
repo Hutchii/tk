@@ -131,7 +131,7 @@ func crossCheck(s *store.Store, self string, d checklist.Doc) []string {
 					short = string(r[:60]) + "..."
 				}
 				switch {
-				case (it.State == checklist.Open || it.State == checklist.Later) && t.Done() && t.Closed == "":
+				case (it.State == checklist.Open || it.State == checklist.Later || it.State == checklist.Waiting) && t.Done() && t.Closed == "":
 					warns = append(warns, fmt.Sprintf("%s is done in tk but its item is %s: %q (close it: tk close %s \"merged into %s\", or tick the item)", id, it.State, short, id, self))
 				case it.State == checklist.Done && !t.Done():
 					warns = append(warns, fmt.Sprintf("%s is open in tk but its item is done: %q", id, short))
