@@ -21,7 +21,9 @@ const usage = `tk - terminal task planner
   tk day <day> [--json]      one day (t, m, +3, fri, 2026-10-12)
   tk list [-p project] [--done|--all] [--json]
   tk show <id> [--json]      full task with description and repo path
-  tk status <id> [--json]    every box of the task, or of the file on its List: line
+  tk status <id> [--all] [--json]
+                             the boxes of the task, or of the file on its List: line;
+                             done and closed items only in the counts unless --all
   tk check <id> <item> done|open|wait|later|close [note]
                              set one box; <item> is its first word (4, L12, 1abc12)
                              or words from its text; wait, later, close need a note
@@ -282,7 +284,7 @@ func Run(args []string, stdin io.Reader, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return status(s, t, asJSON, stdout)
+		return status(s, t, asJSON, flags["all"] != "", stdout)
 
 	case "edit":
 		if len(pos) != 1 {

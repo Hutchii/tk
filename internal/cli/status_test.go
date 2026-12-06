@@ -51,7 +51,7 @@ func TestStatusOwnBoxesAndListFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("TK_DIR", filepath.Join(dir, "tasks"))
 	own := addTask(t, "Plan task", "Phases:\n- [x] 1 one\n- [ ] 2 two\nNext session: start 2\n")
-	out, err := run(t, "", "status", own)
+	out, err := run(t, "", "status", own, "--all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,5 +162,33 @@ func TestCloseKeepsAnEarlierDoneDate(t *testing.T) {
 	run(t, "", "close", id, "merged into 1abcde")
 	if out, _ := run(t, "", "show", id); !strings.Contains(out, "done: 2026-11-23") || !strings.Contains(out, "closed: merged") {
 		t.Fatalf("%q", out)
+	}
+}
+
+func TestStatusHidesFinishedItemsUnlessAll(t *testing.T) {
+	t.Setenv("TK_DIR", t.TempDir())
+	id := addTask(t, "Plan", "## A\n- [x] 1 done one (2026-12-01)\n- [-] 2 closed one (closed: x, 2026-12-01)\n- [ ] 3 open one\n  - [x] 3a done sub\n- [~] 4 waiting one (waiting: y, 2026-12-01)\n## B\n- [x] 5 all done here\n- [x] 6 shipped parent\n  - [ ] 6a follow-up\n")
+	out, err := run(t, "", "status", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"A   1 ✅  1 ⬜  1 ⏳  1 ✖️", "⬜ 3 open one", "⏳ 4 waiting one", "B   2 ✅", "Total: 3 ✅  1 ⬜  1 ⏳  1 ✖️", "✅ 6 shipped parent\n      ⬜ 6a follow-up", "3 done or closed items hidden"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in\n%s", want, out)
+		}
+	}
+	for _, hide := range []string{"done one", "closed one", "done sub", "all done here"} {
+		if strings.Contains(out, hide) {
+			t.Fatalf("finished item %q shown without --all:\n%s", hide, out)
+		}
+	}
+	out, _ = run(t, "", "status", id, "--all")
+	for _, want := range []string{"✅ 1 done one", "✖️ 2 closed one", "✅ 3a done sub", "✅ 5 all done here"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("--all missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "hidden") {
+		t.Fatalf("--all still says items are hidden:\n%s", out)
 	}
 }

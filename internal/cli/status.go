@@ -20,10 +20,11 @@ type statusOut struct {
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// status prints every box of a task, or of the file its `List:` line names,
+// status prints the boxes of a task, or of the file its `List:` line names
+// (done and closed ones only in the counts unless all is set),
 // so "where are we" reads the same in any repo and any chat. The boxes live in
 // one place only; this command never writes.
-func status(s *store.Store, t store.Task, asJSON bool, w io.Writer) error {
+func status(s *store.Store, t store.Task, asJSON, all bool, w io.Writer) error {
 	o := statusOut{ID: t.ID, Title: t.Title, State: taskState(t)}
 	text := t.Body
 	p, err := listFile(s, t)
@@ -60,13 +61,23 @@ func status(s *store.Store, t store.Task, asJSON bool, w io.Writer) error {
 	if len(o.Sections) == 0 {
 		fmt.Fprintln(w, "\nno boxes found (an item is a line starting \"- [ ]\")")
 	}
+	hidden := 0
 	for _, sec := range o.Sections {
 		title := sec.Title
 		if title == "" {
 			title = "Items"
 		}
 		fmt.Fprintf(w, "\n%s   %s\n", title, checklist.Counts(sec.Count))
-		for _, it := range sec.Items {
+		for i, it := range sec.Items {
+			// Finished items show only in the counts unless --all: the screen
+			// is for what is left (owner, 2026-12-06). A finished parent still
+			// shows when a step under it is left, so the step keeps its parent.
+			if !all && finished(it) && !(!it.Sub && openUnder(sec.Items[i+1:])) {
+				if !it.Sub {
+					hidden++
+				}
+				continue
+			}
 			indent := "  "
 			if it.Sub {
 				indent = "      "
@@ -75,6 +86,9 @@ func status(s *store.Store, t store.Task, asJSON bool, w io.Writer) error {
 		}
 	}
 	fmt.Fprintf(w, "\nTotal: %s\n", checklist.Counts(o.Total))
+	if hidden > 0 {
+		fmt.Fprintf(w, "%d done or closed items hidden: tk status %s --all\n", hidden, o.ID)
+	}
 	if len(o.Warnings) > 0 {
 		fmt.Fprintln(w, "\nWarnings:")
 		for _, x := range o.Warnings {
@@ -82,6 +96,23 @@ func status(s *store.Store, t store.Task, asJSON bool, w io.Writer) error {
 		}
 	}
 	return nil
+}
+
+func finished(it checklist.Item) bool {
+	return it.State == checklist.Done || it.State == checklist.Closed
+}
+
+// openUnder reports whether a sub-item right after a parent is still left.
+func openUnder(rest []checklist.Item) bool {
+	for _, it := range rest {
+		if !it.Sub {
+			return false
+		}
+		if !finished(it) {
+			return true
+		}
+	}
+	return false
 }
 
 // listFile is the absolute path on the task's `List:` line, or "" when the
