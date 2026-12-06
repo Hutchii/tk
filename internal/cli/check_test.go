@@ -108,3 +108,25 @@ func TestCheckOpenTakesNoNote(t *testing.T) {
 		t.Fatal("open with a note accepted")
 	}
 }
+
+// Audit 2026-12-06: a note with a new line wrote a second box into the file, and a
+// blank selector ticked the only bullet item.
+func TestCheckNoteNewlineAndBlankSelector(t *testing.T) {
+	t.Setenv("TK_DIR", t.TempDir())
+	id := addTask(t, "Plan", "Phases:\n- [ ] a first\n")
+	for _, sel := range []string{"", "*"} {
+		if _, err := run(t, "", "check", id, sel, "done"); err == nil || !strings.Contains(err.Error(), "no item given") {
+			t.Fatalf("selector %q not refused by Find: %v", sel, err)
+		}
+	}
+	if b := body(t, id); !strings.Contains(b, "- [ ] a first") {
+		t.Fatalf("blank selector changed the file:\n%s", b)
+	}
+	if _, err := run(t, "", "check", id, "a", "done", "line1\n- [ ] injected w\u00a0toku"); err != nil {
+		t.Fatal(err)
+	}
+	b := body(t, id)
+	if strings.Count(b, "\n- [") != 1 || !strings.Contains(b, "line1 - [ ] injected w\u00a0toku") {
+		t.Fatalf("note new line not folded into one line:\n%s", b)
+	}
+}

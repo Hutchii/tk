@@ -27,7 +27,9 @@ func check(s *store.Store, pos []string, today string, w io.Writer) error {
 	if !ok {
 		return fmt.Errorf("state %q: use done, open, wait, later or close", pos[2])
 	}
-	note := strings.TrimSpace(strings.Join(pos[3:], " "))
+	// One line: a new line in the note would start a box of its own in the file. Only line
+	// breaks are replaced, so non-breaking spaces stay as typed.
+	note := strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\u2028", " ", "\u2029", " ", "\u0085", " ").Replace(strings.Join(pos[3:], " ")))
 	if note == "" && (st == checklist.Waiting || st == checklist.Later || st == checklist.Closed) {
 		// The skill's shape: these say on what or why, or the box reads as
 		// unexplained.

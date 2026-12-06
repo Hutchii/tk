@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 type State string
@@ -200,12 +201,16 @@ var boxChar = map[State]string{Open: " ", Done: "x", Waiting: "~", Later: ">", C
 // contains it. None or several is an error that lists the items, so a wrong
 // guess never ticks the wrong box.
 func Find(d Doc, sel string) (Item, error) {
+	// A blank or punctuation-only selector (an empty shell variable, `*`) would match items as text.
+	if !strings.ContainsFunc(sel, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+		return Item{}, fmt.Errorf("no item given: name it by its first word, e.g. 4 or A3")
+	}
 	var all, exact, text []Item
 	for _, sec := range d.Sections {
 		all = append(all, sec.Items...)
 	}
 	for _, it := range all {
-		if f := strings.Fields(it.Text); it.Num == sel || len(f) > 0 && strings.EqualFold(strings.TrimRight(strings.Trim(f[0], "*"), ".:"), sel) {
+		if f := strings.Fields(it.Text); it.Num != "" && it.Num == sel || len(f) > 0 && strings.EqualFold(strings.TrimRight(strings.Trim(f[0], "*"), ".:"), sel) {
 			exact = append(exact, it)
 		}
 		if strings.Contains(strings.ToLower(it.Text), strings.ToLower(sel)) {
