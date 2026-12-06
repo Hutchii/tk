@@ -90,3 +90,24 @@ func TestReviewCases(t *testing.T) {
 		t.Fatalf("total %v", d.Total)
 	}
 }
+
+func TestFindAndSetReviewCases(t *testing.T) {
+	// A bare number names a numbered item by its number, never by a digit in
+	// another item's text.
+	d := Parse("## A\n1. [ ] first\n2. [ ] second\n3. [ ] bump to v2\n")
+	if it, err := Find(d, "2"); err != nil || it.Text != "second" {
+		t.Fatalf("Find 2 = %q, %v", it.Text, err)
+	}
+	if _, err := Find(Parse("- [ ] bump to v2\n"), "2"); err == nil {
+		t.Fatal("bare number matched text")
+	}
+	// CRLF keeps \r at the end of the line, after the note.
+	got, err := Set("- [ ] foo\r\n- [ ] bar\r\n", 0, Done, "n", "2026-12-06")
+	if err != nil || got != "- [x] foo (2026-12-06, n)\r\n- [ ] bar\r\n" {
+		t.Fatalf("CRLF: %q %v", got, err)
+	}
+	// A second tick to the same state is refused, not a second note.
+	if _, err := Set("- [x] foo (2026-12-01, a)", 0, Done, "a", "2026-12-06"); err == nil {
+		t.Fatal("same state accepted")
+	}
+}

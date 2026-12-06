@@ -22,6 +22,9 @@ const usage = `tk - terminal task planner
   tk list [-p project] [--done|--all] [--json]
   tk show <id> [--json]      full task with description and repo path
   tk status <id> [--json]    every box of the task, or of the file on its List: line
+  tk check <id> <item> done|open|wait|later|close [note]
+                             set one box; <item> is its first word (4, L12, 1abc12)
+                             or words from its text; wait, later, close need a note
   tk add <title> -p <project> [--plan <day>] [--deadline <day>] [--desc <text>|--desc -]
   tk plan <id> <day|none>
   tk deadline <id> <day|none>
@@ -270,6 +273,9 @@ func Run(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "%s closed  %s (%s)\n", t.ID, t.Title, why)
 		return nil
+
+	case "check":
+		return check(s, pos, today, stdout)
 
 	case "status":
 		t, err := one(s, pos)

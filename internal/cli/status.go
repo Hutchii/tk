@@ -26,21 +26,11 @@ type statusOut struct {
 func status(s *store.Store, t store.Task, asJSON bool, w io.Writer) error {
 	o := statusOut{ID: t.ID, Title: t.Title, State: taskState(t)}
 	text := t.Body
-	if p := checklist.ListPath(t.Body); p != "" {
-		if rest, ok := strings.CutPrefix(p, "~/"); ok {
-			if home, err := os.UserHomeDir(); err == nil {
-				p = filepath.Join(home, rest)
-			}
-		}
-		if !filepath.IsAbs(p) {
-			// Relative to the task's repo, never the shell's folder, so the
-			// answer is the same wherever tk runs.
-			repo := s.RepoPath(t.Project)
-			if repo == "" {
-				return fmt.Errorf("task %s: List: %s is not an absolute path and project %s has no repo", t.ID, p, t.Project)
-			}
-			p = filepath.Join(repo, p)
-		}
+	p, err := listFile(s, t)
+	if err != nil {
+		return err
+	}
+	if p != "" {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return fmt.Errorf("task %s names list %s on its List: line, which cannot be read: %v", t.ID, p, err)
@@ -92,6 +82,30 @@ func status(s *store.Store, t store.Task, asJSON bool, w io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// listFile is the absolute path on the task's `List:` line, or "" when the
+// boxes are in the task itself.
+func listFile(s *store.Store, t store.Task) (string, error) {
+	p := checklist.ListPath(t.Body)
+	if p == "" {
+		return "", nil
+	}
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			p = filepath.Join(home, rest)
+		}
+	}
+	if !filepath.IsAbs(p) {
+		// Relative to the task's repo, never the shell's folder, so the
+		// answer is the same wherever tk runs.
+		repo := s.RepoPath(t.Project)
+		if repo == "" {
+			return "", fmt.Errorf("task %s: List: %s is not an absolute path and project %s has no repo", t.ID, p, t.Project)
+		}
+		p = filepath.Join(repo, p)
+	}
+	return p, nil
 }
 
 func taskState(t store.Task) string {

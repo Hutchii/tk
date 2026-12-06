@@ -132,6 +132,17 @@ func (s *Store) lock() (func(), error) {
 	}, nil
 }
 
+// WithLock runs fn under the same lock as every task write, for a write to a
+// file outside the folder (a task's list file) that tk processes share.
+func (s *Store) WithLock(fn func() error) error {
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return fn()
+}
+
 // Add creates a task with just a title and project.
 func (s *Store) Add(title, project string) (Task, error) {
 	return s.Create(Task{Title: title, Project: project})

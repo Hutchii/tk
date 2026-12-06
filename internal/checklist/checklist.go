@@ -3,6 +3,7 @@
 package checklist
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,6 +32,11 @@ type Item struct {
 	// Sub is a box indented under an item: printed, not counted, so a
 	// phase's own steps never inflate the totals.
 	Sub bool `json:"sub,omitempty"`
+	// Line is the item's 0-based line in the parsed text, so Set can change
+	// that line alone.
+	Line int `json:"-"`
+	// Num is the marker of a numbered list item ("2" in "2. [ ]").
+	Num string `json:"-"`
 }
 
 type Section struct {
@@ -46,7 +52,7 @@ type Doc struct {
 	Total    map[State]int `json:"total"`
 }
 
-var box = regexp.MustCompile(`^(\s*)(?:[-*+]|\d+\.) \[([ xX>~\-])\](?: (.*))?$`)
+var box = regexp.MustCompile(`^(\s*)(?:[-*+]|(\d+)\.) \[([ xX>~\-])\](?: (.*))?$`)
 var fence = regexp.MustCompile("^\\s*(`{3,}|~{3,})")
 var heading = regexp.MustCompile(`^#{2,3} (.+)$`)
 var note = regexp.MustCompile(`^(Next|Waiting)[^:]{0,20}:`)
@@ -79,7 +85,7 @@ func Parse(text string) Doc {
 			d.Sections = append(d.Sections, cur)
 		}
 	}
-	for _, line := range strings.Split(text, "\n") {
+	for n, line := range strings.Split(text, "\n") {
 		// A fence closes only on the same character, at least as long, so a
 		// ``` line inside a ```` or ~~~ fence does not end it.
 		if m := fence.FindStringSubmatch(line); m != nil {
@@ -103,7 +109,7 @@ func Parse(text string) Doc {
 		}
 		if m := box.FindStringSubmatch(line); m != nil {
 			inNote = false
-			it := Item{State: stateOf(m[2]), Text: strings.TrimSpace(m[3]), Sub: len(m[1]) > 0}
+			it := Item{State: stateOf(m[3]), Text: strings.TrimSpace(m[4]), Sub: len(m[1]) > 0, Line: n, Num: m[2]}
 			cur.Items = append(cur.Items, it)
 			if !it.Sub {
 				cur.Count[it.State]++
@@ -181,4 +187,87 @@ func TaskIDs(text string) []string {
 		}
 	}
 	return ids
+}
+
+// Marks in the file, per state.
+var boxChar = map[State]string{Open: " ", Done: "x", Waiting: "~", Later: ">", Closed: "-"}
+
+// Find picks the one item a selector names: first the items whose leading word
+// (bold or not, "4", "L12", "1abc12") equals it, else the items whose text
+// contains it. None or several is an error that lists the items, so a wrong
+// guess never ticks the wrong box.
+func Find(d Doc, sel string) (Item, error) {
+	var all, exact, text []Item
+	for _, sec := range d.Sections {
+		all = append(all, sec.Items...)
+	}
+	for _, it := range all {
+		if f := strings.Fields(it.Text); it.Num == sel || len(f) > 0 && strings.EqualFold(strings.TrimRight(strings.Trim(f[0], "*"), ".:"), sel) {
+			exact = append(exact, it)
+		}
+		if strings.Contains(strings.ToLower(it.Text), strings.ToLower(sel)) {
+			text = append(text, it)
+		}
+	}
+	pick := exact
+	// A bare number names an item by its number only: matched as text it
+	// would pick whichever item mentions that digit.
+	if _, err := strconv.Atoi(sel); len(pick) == 0 && err != nil {
+		pick = text
+	}
+	if len(pick) == 1 {
+		return pick[0], nil
+	}
+	if len(pick) == 0 {
+		pick = all
+	}
+	var names []string
+	for i, it := range pick {
+		if i == 12 {
+			names = append(names, "...")
+			break
+		}
+		r := []rune(it.Text)
+		if len(r) > 70 {
+			r = append(r[:70], []rune("...")...)
+		}
+		names = append(names, "  "+string(r))
+	}
+	what := "no item matches"
+	if len(exact)+len(text) > 0 {
+		what = "several items match"
+	}
+	return Item{}, fmt.Errorf("%s %q; name one by its first word:\n%s", what, sel, strings.Join(names, "\n"))
+}
+
+// Set changes the box on one line to the state and appends a note in the
+// skill's shape: done "(day, note)", the others "(waiting: note, day)".
+// Every other byte of the text stays as it was.
+func Set(text string, line int, st State, note, day string) (string, error) {
+	lines := strings.Split(text, "\n")
+	if line < 0 || line >= len(lines) {
+		return "", fmt.Errorf("line %d is outside the text", line)
+	}
+	m := box.FindStringSubmatchIndex(lines[line])
+	if m == nil {
+		return "", fmt.Errorf("line %d is not a box", line)
+	}
+	if stateOf(lines[line][m[6]:m[7]]) == st {
+		return "", fmt.Errorf("the item is already %s", st)
+	}
+	// A CRLF file keeps its \r at the line end, after the note.
+	l, cr := strings.CutSuffix(lines[line][:m[6]]+boxChar[st]+lines[line][m[7]:], "\r")
+	switch {
+	case st == Done && note == "":
+		l = strings.TrimRight(l, " ") + " (" + day + ")"
+	case st == Done:
+		l = strings.TrimRight(l, " ") + " (" + day + ", " + note + ")"
+	case st != Open:
+		l = strings.TrimRight(l, " ") + " (" + string(st) + ": " + note + ", " + day + ")"
+	}
+	if cr {
+		l += "\r"
+	}
+	lines[line] = l
+	return strings.Join(lines, "\n"), nil
 }
