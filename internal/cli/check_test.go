@@ -130,3 +130,59 @@ func TestCheckNoteNewlineAndBlankSelector(t *testing.T) {
 		t.Fatalf("note new line not folded into one line:\n%s", b)
 	}
 }
+
+// A note with round brackets (a commit message "fix (tk 1abc12)") was never replaced on a later
+// tick, so notes stacked; it is kept as typed and still replaced (owner 2026-12-06).
+func TestCheckNoteBracketsDoNotStack(t *testing.T) {
+	t.Setenv("TK_DIR", t.TempDir())
+	id := addTask(t, "Plan", "Phases:\n- [ ] a first\n- [x] b old (2026-12-01, fix parser (tk 1abc12))\n")
+	if _, err := run(t, "", "check", id, "a", "done", "see https://x.dev/Go_(lang)"); err != nil {
+		t.Fatal(err)
+	}
+	if b := body(t, id); !strings.Contains(b, "see https://x.dev/Go_(lang))") {
+		t.Fatalf("note not kept as typed:\n%s", b)
+	}
+	if _, err := run(t, "", "check", id, "a", "wait", "on review (PR 3)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "check", id, "a", "done", "second"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "check", id, "b", "open"); err != nil {
+		t.Fatal(err)
+	}
+	b := body(t, id)
+	if strings.Contains(b, "Go_") || strings.Contains(b, "review") || !strings.Contains(b, "- [ ] b old\n") && !strings.HasSuffix(b, "- [ ] b old") {
+		t.Fatalf("a bracketed note stacked or stayed:\n%s", b)
+	}
+	if strings.Count(b, "- [x] a first ("+store.Today()+", second)") != 1 {
+		t.Fatalf("item a does not end in one new note:\n%s", b)
+	}
+	// later and closed carry the same note shape.
+	if _, err := run(t, "", "check", id, "a", "later", "after (phase 4)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "check", id, "a", "open"); err != nil {
+		t.Fatal(err)
+	}
+	if b = body(t, id); strings.Contains(b, "phase 4") {
+		t.Fatalf("later note with brackets stayed:\n%s", b)
+	}
+	for _, n := range []string{"steps 1) and 2)", "see (a (b))", "see (draft"} {
+		if _, err := run(t, "", "check", id, "a", "done", n); err == nil {
+			t.Fatalf("note %q with unpaired or nested brackets accepted", n)
+		}
+	}
+}
+
+// The owner's own trailing text with a later date is not a tk note and survives a tick.
+func TestCheckKeepsOwnersDatedText(t *testing.T) {
+	t.Setenv("TK_DIR", t.TempDir())
+	id := addTask(t, "Plan", "Phases:\n- [ ] call Anna (2999-12-10, re: (budget))\n")
+	if _, err := run(t, "", "check", id, "call", "done"); err != nil {
+		t.Fatal(err)
+	}
+	if b := body(t, id); !strings.Contains(b, "call Anna (2999-12-10, re: (budget)) ("+store.Today()+")") {
+		t.Fatalf("owner's text lost:\n%s", b)
+	}
+}

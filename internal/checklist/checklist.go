@@ -191,7 +191,10 @@ func TaskIDs(text string) []string {
 	return ids
 }
 
-var setNote = regexp.MustCompile(` \((\d{4}-\d{2}-\d{2}(, [^()]*)?|(waiting|later|closed): [^()]*, \d{4}-\d{2}-\d{2})\)\s*$`)
+var noteDate = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
+
+// A note may hold one level of brackets ("fix parser (tk 1abc12)"), so a later tick still replaces it.
+var setNote = regexp.MustCompile(` \((\d{4}-\d{2}-\d{2}(, (?:[^()]|\([^()]*\))*)?|(waiting|later|closed): (?:[^()]|\([^()]*\))*, \d{4}-\d{2}-\d{2})\)\s*$`)
 
 // Marks in the file, per state.
 var boxChar = map[State]string{Open: " ", Done: "x", Waiting: "~", Later: ">", Closed: "-"}
@@ -267,7 +270,20 @@ func Set(text string, line int, st State, note, day string) (string, error) {
 	l, cr := strings.CutSuffix(lines[line][:m[6]]+boxChar[st]+lines[line][m[7]:], "\r")
 	// The note an earlier Set wrote goes with the old state, so a line never
 	// stacks notes or keeps a done date once reopened.
-	l = setNote.ReplaceAllString(l, "")
+	// Only a note dated today or earlier is one Set wrote: a later date is the owner's own
+	// text ("call Anna (2026-12-10, re: (budget))") and stays.
+	l = setNote.ReplaceAllStringFunc(l, func(n string) string {
+		if dates := noteDate.FindAllString(n, -1); len(dates) > 0 {
+			own := dates[0]
+			if !strings.HasPrefix(n, " (") || n[2] < '0' || n[2] > '9' {
+				own = dates[len(dates)-1]
+			}
+			if own > day {
+				return n
+			}
+		}
+		return ""
+	})
 	switch {
 	case st == Done && note == "":
 		l = strings.TrimRight(l, " ") + " (" + day + ")"

@@ -35,6 +35,20 @@ func check(s *store.Store, pos []string, today string, w io.Writer) error {
 		// unexplained.
 		return fmt.Errorf("%s needs a note: on what it waits, or why", pos[2])
 	}
+	// A later tick finds this note by its brackets, so they must pair, one level deep.
+	if depth, ok := 0, true; note != "" {
+		for _, r := range note {
+			if r == '(' {
+				depth++
+			} else if r == ')' {
+				depth--
+			}
+			ok = ok && depth >= 0 && depth <= 1
+		}
+		if !ok || depth != 0 {
+			return errors.New("the note's round brackets must pair, one level deep: a later tick could not replace it")
+		}
+	}
 	if note != "" && st == checklist.Open {
 		return errors.New("open takes no note: the box goes back to open work")
 	}
