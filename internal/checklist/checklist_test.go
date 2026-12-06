@@ -2,6 +2,7 @@ package checklist
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -109,5 +110,35 @@ func TestFindAndSetReviewCases(t *testing.T) {
 	// A second tick to the same state is refused, not a second note.
 	if _, err := Set("- [x] foo (2026-12-01, a)", 0, Done, "a", "2026-12-06"); err == nil {
 		t.Fatal("same state accepted")
+	}
+}
+
+func TestRangeReviewCases(t *testing.T) {
+	// A state change replaces the note Set wrote, never stacks a second.
+	got, _ := Set("- [ ] a", 0, Done, "n1", "2026-12-06")
+	got, _ = Set(got, 0, Open, "", "2026-12-07")
+	if got != "- [ ] a" {
+		t.Fatalf("reopen kept the note: %q", got)
+	}
+	got, _ = Set(got, 0, Waiting, "client", "2026-12-07")
+	got, _ = Set(got, 0, Done, "", "2026-12-08")
+	if got != "- [x] a (2026-12-08)" {
+		t.Fatalf("notes stacked: %q", got)
+	}
+	// A hand-written note in another shape stays.
+	if got, _ = Set("- [x] a (28.11, 1426d36ef)", 0, Open, "", "2026-12-06"); got != "- [ ] a (28.11, 1426d36ef)" {
+		t.Fatalf("hand note lost: %q", got)
+	}
+	// A number no item carries says so, not "several match".
+	_, err := Find(Parse("1. [ ] first\n2. [ ] second mentions 3\n"), "3")
+	if err == nil || !strings.Contains(err.Error(), "no item matches") {
+		t.Fatalf("Find 3: %v", err)
+	}
+	if _, err := Find(Parse("no boxes"), "1"); err == nil || !strings.Contains(err.Error(), "no boxes") {
+		t.Fatalf("empty: %v", err)
+	}
+	// CRLF: an empty box still parses.
+	if d := Parse("## A\r\n- [ ]\r\n- [ ] two\r\n"); d.Total[Open] != 2 {
+		t.Fatalf("CRLF empty box: %+v", d.Total)
 	}
 }

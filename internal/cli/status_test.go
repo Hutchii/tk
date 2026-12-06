@@ -192,3 +192,20 @@ func TestStatusHidesFinishedItemsUnlessAll(t *testing.T) {
 		t.Fatalf("--all still says items are hidden:\n%s", out)
 	}
 }
+
+func TestStatusShowsTaskNotesWhenListHasNone(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TK_DIR", filepath.Join(dir, "tasks"))
+	list := filepath.Join(dir, "l.md")
+	os.WriteFile(list, []byte("## A\n- [ ] one\n"), 0o644)
+	id := addTask(t, "x", "List: "+list+"\nNext: only here\n")
+	out, _ := run(t, "", "status", id)
+	if !strings.Contains(out, "Next: only here") || !strings.Contains(out, "move them to the list") {
+		t.Fatalf("task note lost:\n%s", out)
+	}
+	empty := addTask(t, "y", "no boxes")
+	out, _ = run(t, "", "status", empty, "--json")
+	if strings.Contains(out, `"sections": null`) {
+		t.Fatalf("null sections:\n%s", out)
+	}
+}

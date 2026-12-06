@@ -39,10 +39,14 @@ func status(s *store.Store, t store.Task, asJSON, all bool, w io.Writer) error {
 		o.List, text = p, string(b)
 	}
 	o.Doc = checklist.Parse(text)
+	if o.Sections == nil {
+		o.Sections = []checklist.Section{}
+	}
 	if o.List != "" {
 		// The task's own Next/Waiting lines are a second copy of the list's;
 		// show them only when the list has none, and say so.
 		if own := checklist.Parse(t.Body).Notes; len(o.Notes) == 0 && len(own) > 0 {
+			o.Notes = own
 			o.Warnings = append(o.Warnings, "Next/Waiting lines are in the task, not the list file: move them to the list")
 		}
 	}

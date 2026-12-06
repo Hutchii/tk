@@ -86,6 +86,7 @@ func Parse(text string) Doc {
 		}
 	}
 	for n, line := range strings.Split(text, "\n") {
+		line = strings.TrimSuffix(line, "\r")
 		// A fence closes only on the same character, at least as long, so a
 		// ``` line inside a ```` or ~~~ fence does not end it.
 		if m := fence.FindStringSubmatch(line); m != nil {
@@ -189,6 +190,8 @@ func TaskIDs(text string) []string {
 	return ids
 }
 
+var setNote = regexp.MustCompile(` \((\d{4}-\d{2}-\d{2}(, [^()]*)?|(waiting|later|closed): [^()]*, \d{4}-\d{2}-\d{2})\)\s*$`)
+
 // Marks in the file, per state.
 var boxChar = map[State]string{Open: " ", Done: "x", Waiting: "~", Later: ">", Closed: "-"}
 
@@ -209,6 +212,9 @@ func Find(d Doc, sel string) (Item, error) {
 			text = append(text, it)
 		}
 	}
+	if len(all) == 0 {
+		return Item{}, fmt.Errorf("no boxes found (an item is a line starting \"- [ ]\")")
+	}
 	pick := exact
 	// A bare number names an item by its number only: matched as text it
 	// would pick whichever item mentions that digit.
@@ -218,8 +224,9 @@ func Find(d Doc, sel string) (Item, error) {
 	if len(pick) == 1 {
 		return pick[0], nil
 	}
+	what := "several items match"
 	if len(pick) == 0 {
-		pick = all
+		what, pick = "no item matches", all
 	}
 	var names []string
 	for i, it := range pick {
@@ -232,10 +239,6 @@ func Find(d Doc, sel string) (Item, error) {
 			r = append(r[:70], []rune("...")...)
 		}
 		names = append(names, "  "+string(r))
-	}
-	what := "no item matches"
-	if len(exact)+len(text) > 0 {
-		what = "several items match"
 	}
 	return Item{}, fmt.Errorf("%s %q; name one by its first word:\n%s", what, sel, strings.Join(names, "\n"))
 }
@@ -257,6 +260,9 @@ func Set(text string, line int, st State, note, day string) (string, error) {
 	}
 	// A CRLF file keeps its \r at the line end, after the note.
 	l, cr := strings.CutSuffix(lines[line][:m[6]]+boxChar[st]+lines[line][m[7]:], "\r")
+	// The note an earlier Set wrote goes with the old state, so a line never
+	// stacks notes or keeps a done date once reopened.
+	l = setNote.ReplaceAllString(l, "")
 	switch {
 	case st == Done && note == "":
 		l = strings.TrimRight(l, " ") + " (" + day + ")"

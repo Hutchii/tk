@@ -94,9 +94,9 @@ func TestCheckWritesListFileAndHints(t *testing.T) {
 	if strings.Contains(out, "Slack") || strings.Contains(out, "tk done") {
 		t.Fatalf("unexpected hint:\n%s", out)
 	}
-	// Reopening clears nothing but the mark.
+	// Reopening takes back the note tk wrote with the done.
 	run(t, "", "check", plain, "a", "open")
-	if b := body(t, plain); !strings.Contains(b, "- [ ] a (") {
+	if b := body(t, plain); !strings.HasPrefix(b, "- [ ] a\n") {
 		t.Fatalf("reopen:\n%s", b)
 	}
 }
