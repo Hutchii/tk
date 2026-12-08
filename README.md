@@ -34,7 +34,7 @@ Two views:
 Where a task shows up:
 
 - Planned for a day and not done: on that day.
-- Planned for a past day and not done: on today, marked `from <day>`.
+- Planned for a past day and not done: on today, marked `from <day>`, for 7 days. After that it drops to the backlog unless it has a deadline or is a post; planning it again brings it back.
 - Done: on the day it was finished, whatever day it was planned for.
 - No planned day: in the backlog.
 - A deadline is separate from the planned day and shows as `due <date>`. It turns yellow two days before and red once it has passed.

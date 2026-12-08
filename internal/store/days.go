@@ -78,18 +78,28 @@ func ParseDay(in, today string) (string, error) {
 
 type Placement struct {
 	Day         string // calendar column; "" means backlog
-	CarriedFrom string // set when an unfinished plan slipped past its day
+	CarriedFrom string // set when an unfinished plan is carried to today
+	Slipped     bool   // carried more than CarryDays: back in the backlog
 }
+
+// CarryDays is how long an unfinished task keeps showing as today's work.
+// After that it drops to the backlog (the file keeps its planned day), so
+// today stays a list of real work. A deadline keeps it carrying, and so does
+// a post (a platform is set): an overdue publish must stay in sight.
+const CarryDays = 7
 
 // Place decides which calendar column a task belongs in. A finished task sits
 // on the day it was finished, not the day it was planned. An unfinished task
-// planned for a past day moves to today and remembers where it came from.
+// planned for a past day moves to today and remembers where it came from,
+// for at most CarryDays unless it has a deadline or is a post.
 func Place(t Task, today string) Placement {
 	switch {
 	case t.Done():
 		return Placement{Day: t.DoneAt}
 	case t.Planned == "":
 		return Placement{}
+	case t.Planned < AddDays(today, -CarryDays) && t.Deadline == "" && t.Platform == "":
+		return Placement{Slipped: true}
 	case t.Planned < today:
 		return Placement{Day: today, CarriedFrom: t.Planned}
 	default:

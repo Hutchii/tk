@@ -20,6 +20,7 @@ type staleOut struct {
 	PlanLeft []string `json:"plan_left"`
 	Carried  int      `json:"carried"`
 	Oldest   int      `json:"oldest_carried_days"`
+	Slipped  int      `json:"slipped"`
 }
 
 func (o staleOut) stale() bool {
@@ -28,7 +29,9 @@ func (o staleOut) stale() bool {
 
 // stale counts what nobody closed: open tasks whose boxes are all finished,
 // done tasks whose plan file is still in the repo, and tasks carried past
-// their day. It only reads; closing stays a step someone takes.
+// their day. It only reads; closing stays a step someone takes. Tasks dropped
+// to the backlog by the carry limit are counted but do not trigger --line:
+// nothing is wrong with them, they wait for a day.
 func stale(s *store.Store, project string, asJSON, line bool, today string, w io.Writer) error {
 	if line && project == "" {
 		return errors.New("--line needs -p <project>")
@@ -74,7 +77,11 @@ func stale(s *store.Store, project string, asJSON, line bool, today string, w io
 		if allFinished(s, t) {
 			o.Finished = append(o.Finished, t.ID)
 		}
-		if from := store.Place(t, today).CarriedFrom; from != "" {
+		p := store.Place(t, today)
+		if p.Slipped {
+			o.Slipped++
+		}
+		if from := p.CarriedFrom; from != "" {
 			o.Carried++
 			if d := daysBetween(from, today); d > o.Oldest {
 				o.Oldest = d
@@ -119,6 +126,9 @@ func describe(o staleOut, max int) string {
 	}
 	if o.Carried > 0 {
 		parts = append(parts, fmt.Sprintf("carried: %d (oldest %d days)", o.Carried, o.Oldest))
+	}
+	if o.Slipped > 0 {
+		parts = append(parts, fmt.Sprintf("dropped to backlog after %d days: %d", store.CarryDays, o.Slipped))
 	}
 	return strings.Join(parts, "; ")
 }

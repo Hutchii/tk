@@ -49,16 +49,20 @@ func TestStale(t *testing.T) {
 	if _, err := run(t, "", "add", "Carried", "-p", "demo", "--plan", "-5"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := run(t, "", "add", "Slipped", "-p", "demo", "--plan", "-10"); err != nil {
+		t.Fatal(err)
+	}
 
 	out, err := run(t, "", "stale")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"demo: 9 open",
+		"demo: 10 open",
 		"finished but open: " + finished + " " + listDone,
 		"plan left after close: " + left + " " + notedDone + " " + secondDone,
 		"carried: 1 (oldest 5 days)",
+		"dropped to backlog after 7 days: 1",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in\n%s", want, out)
@@ -70,6 +74,10 @@ func TestStale(t *testing.T) {
 		}
 	}
 
+	if out, _ := run(t, "", "list", "-p", "demo"); !strings.Contains(out, "backlog, slipped from") {
+		t.Fatalf("list does not mark the slipped task:\n%s", out)
+	}
+
 	out, _ = run(t, "", "stale", "--json")
 	var got []struct {
 		Project  string   `json:"project"`
@@ -78,16 +86,17 @@ func TestStale(t *testing.T) {
 		PlanLeft []string `json:"plan_left"`
 		Carried  int      `json:"carried"`
 		Oldest   int      `json:"oldest_carried_days"`
+		Slipped  int      `json:"slipped"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got) != 1 {
 		t.Fatalf("json: %v %q", err, out)
 	}
-	if g := got[0]; g.Project != "demo" || g.Open != 9 || len(g.Finished) != 2 || len(g.PlanLeft) != 3 || g.Carried != 1 || g.Oldest != 5 {
+	if g := got[0]; g.Project != "demo" || g.Open != 10 || len(g.Finished) != 2 || len(g.PlanLeft) != 3 || g.Carried != 1 || g.Oldest != 5 || g.Slipped != 1 {
 		t.Fatalf("json values: %+v", g)
 	}
 
 	out, _ = run(t, "", "stale", "-p", " Demo ", "--line")
-	if lines := strings.Split(strings.TrimSpace(out), "\n"); len(lines) != 1 || !strings.HasPrefix(lines[0], "tk demo: 9 open") {
+	if lines := strings.Split(strings.TrimSpace(out), "\n"); len(lines) != 1 || !strings.HasPrefix(lines[0], "tk demo: 10 open") {
 		t.Fatalf("--line: %q", out)
 	}
 }

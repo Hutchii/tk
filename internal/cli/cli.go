@@ -70,6 +70,7 @@ type out struct {
 	DoneAt      string `json:"done_at,omitempty"`
 	Closed      string `json:"closed,omitempty"`
 	CarriedFrom string `json:"carried_from,omitempty"`
+	Slipped     bool   `json:"slipped,omitempty"`
 	File        string `json:"file"`
 	Description string `json:"description,omitempty"`
 }
@@ -457,7 +458,7 @@ func view(s *store.Store, t store.Task, p store.Placement, withBody bool) out {
 		ID: t.ID, Title: t.Title, Project: t.Project, Repo: s.RepoPath(t.Project),
 		Platform: t.Platform, Status: t.Status, URL: t.URL,
 		Planned: t.Planned, Deadline: t.Deadline, DoneAt: t.DoneAt, Closed: t.Closed,
-		CarriedFrom: p.CarriedFrom, File: t.Path,
+		CarriedFrom: p.CarriedFrom, Slipped: p.Slipped, File: t.Path,
 	}
 	if withBody {
 		o.Description = t.Body
@@ -476,6 +477,8 @@ func printList(w io.Writer, list []out, today string) {
 		var tags []string
 		if o.CarriedFrom != "" {
 			tags = append(tags, "carried from "+store.Label(o.CarriedFrom))
+		} else if o.Slipped {
+			tags = append(tags, "backlog, slipped from "+store.Label(o.Planned))
 		} else if o.Planned != "" && o.DoneAt == "" {
 			tags = append(tags, "planned "+store.Label(o.Planned))
 		}
