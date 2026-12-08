@@ -126,21 +126,31 @@ func listFile(s *store.Store, t store.Task) (string, error) {
 	if p == "" {
 		return "", nil
 	}
+	abs := taskPath(s, t, p)
+	if abs == "" {
+		return "", fmt.Errorf("task %s: List: %s is not an absolute path and project %s has no repo", t.ID, p, t.Project)
+	}
+	return abs, nil
+}
+
+// taskPath makes a path from a task's description absolute: ~/ is the home
+// folder and a relative path is relative to the task's repo, never the shell's
+// folder, so the answer is the same wherever tk runs. "" when it is relative
+// and the project has no repo.
+func taskPath(s *store.Store, t store.Task, p string) string {
 	if rest, ok := strings.CutPrefix(p, "~/"); ok {
 		if home, err := os.UserHomeDir(); err == nil {
 			p = filepath.Join(home, rest)
 		}
 	}
-	if !filepath.IsAbs(p) {
-		// Relative to the task's repo, never the shell's folder, so the
-		// answer is the same wherever tk runs.
-		repo := s.RepoPath(t.Project)
-		if repo == "" {
-			return "", fmt.Errorf("task %s: List: %s is not an absolute path and project %s has no repo", t.ID, p, t.Project)
-		}
-		p = filepath.Join(repo, p)
+	if filepath.IsAbs(p) {
+		return p
 	}
-	return p, nil
+	repo := s.RepoPath(t.Project)
+	if repo == "" {
+		return ""
+	}
+	return filepath.Join(repo, p)
 }
 
 func taskState(t store.Task) string {

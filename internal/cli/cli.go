@@ -24,6 +24,10 @@ const usage = `tk - terminal task planner
   tk status <id> [--all] [--json]
                              the boxes of the task, or of the file on its List: line;
                              done and closed items only in the counts unless --all
+  tk stale [-p project] [--line] [--json]
+                             what nobody closed: open tasks with every box finished,
+                             done tasks whose plan file is still there, carried tasks;
+                             --line prints one line for -p, nothing when all is clean
   tk check <id> <item> done|open|wait|later|close [note]
                              set one box; <item> is its first word (4, L12, 1abc12)
                              or words from its text; wait, later, close need a note
@@ -279,6 +283,9 @@ func Run(args []string, stdin io.Reader, stdout io.Writer) error {
 	case "check":
 		return check(s, pos, today, stdout)
 
+	case "stale":
+		return stale(s, flags["p"], asJSON, flags["line"] != "", today, stdout)
+
 	case "status":
 		t, err := one(s, pos)
 		if err != nil {
@@ -356,7 +363,7 @@ func Run(args []string, stdin io.Reader, stdout io.Writer) error {
 // `tk add fix login -p acme-web` works. Unknown dash words stay in the
 // title, so `tk add fix -v flag` keeps "-v".
 func parse(args []string) ([]string, map[string]string, error) {
-	bools := map[string]bool{"json": true, "done": true, "all": true}
+	bools := map[string]bool{"json": true, "done": true, "all": true, "line": true}
 	valued := map[string]bool{"p": true, "plan": true, "deadline": true, "desc": true, "title": true, "platform": true, "status": true, "url": true, "on": true}
 	var pos []string
 	flags := map[string]string{}
