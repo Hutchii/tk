@@ -310,3 +310,21 @@ func TestDescPreviewSkipsPlanLine(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestSlippedTaskSitsInTheBacklog(t *testing.T) {
+	s, a := seed(t)
+	a.Planned = store.AddDays(store.Today(), -(store.CarryDays + 1))
+	if err := s.Save(&a); err != nil {
+		t.Fatal(err)
+	}
+	m := newModel(s)
+	cols := m.columns()
+	if len(cols[0].todo) != 1 || cols[0].todo[0].t.ID != a.ID {
+		t.Fatalf("slipped task not in the backlog column: %+v", cols[0].todo)
+	}
+	for _, c := range cols[1:] {
+		if len(c.todo) != 0 {
+			t.Fatalf("slipped task also on %s", c.day)
+		}
+	}
+}
