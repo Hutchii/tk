@@ -209,3 +209,27 @@ func TestStatusShowsTaskNotesWhenListHasNone(t *testing.T) {
 		t.Fatalf("null sections:\n%s", out)
 	}
 }
+
+func TestStatusPrintsShortNotesOverAgentNotes(t *testing.T) {
+	t.Setenv("TK_DIR", t.TempDir())
+	id := addTask(t, "Plan task", "Next session: in ~/x, read the plan; baseline: git log\nWaiting on owner: go for phase 3 (asked 2026-12-09)\nNext: phase 3 (needs your go)\nWaiting on bfgames: API key\nWaiting on you:\n- go for phase 3\n- push\n\n- [ ] 3 three\n")
+	out, err := run(t, "", "status", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Next: phase 3 (needs your go)", "Waiting on bfgames: API key", "Waiting on you:", "hidden: tk show " + id, "  - go for phase 3", "  - push", "⬜ 3 three"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Next session:") || strings.Contains(out, "Waiting on owner:") {
+		t.Fatalf("agent notes printed:\n%s", out)
+	}
+	js, err := run(t, "", "status", id, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(js, "Next session") || !strings.Contains(js, "Waiting on owner") {
+		t.Fatalf("--json lost the agent notes: %s", js)
+	}
+}

@@ -59,7 +59,8 @@ func status(s *store.Store, t store.Task, asJSON, all bool, w io.Writer) error {
 	if o.List != "" {
 		fmt.Fprintf(w, "list: %s\n", o.List)
 	}
-	for _, n := range o.Notes {
+	notes, hiddenNotes := ownerNotes(o.Notes)
+	for _, n := range notes {
 		fmt.Fprintln(w, n)
 	}
 	if len(o.Sections) == 0 {
@@ -93,6 +94,9 @@ func status(s *store.Store, t store.Task, asJSON, all bool, w io.Writer) error {
 	if hidden > 0 {
 		fmt.Fprintf(w, "%d done or closed items hidden: tk status %s --all\n", hidden, o.ID)
 	}
+	if hiddenNotes > 0 {
+		fmt.Fprintf(w, "agent notes hidden: tk show %s\n", o.ID)
+	}
 	if len(o.Warnings) > 0 {
 		fmt.Fprintln(w, "\nWarnings:")
 		for _, x := range o.Warnings {
@@ -100,6 +104,39 @@ func status(s *store.Store, t store.Task, asJSON, all bool, w io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// ownerNotes leaves out "Next session:" and "Waiting on owner:", with the
+// bullets under them, when the task has any other note. Those two are written
+// for the next agent session (paths, baseline commands) and stay in tk show
+// and --json; the owner reads the short "Next:" and "Waiting on you:" (owner,
+// 2026-12-09). Any other note, such as "Waiting on bfgames:", is kept. A task
+// with only the agent notes still prints them. hidden counts dropped lines.
+func ownerNotes(notes []string) (out []string, hidden int) {
+	agent := func(n string) bool {
+		key, _, _ := strings.Cut(n, ":")
+		key = strings.ToLower(strings.TrimSpace(key))
+		return strings.HasPrefix(key, "next session") || strings.HasPrefix(key, "waiting on owner")
+	}
+	other := false
+	for _, n := range notes {
+		other = other || (!strings.HasPrefix(n, " ") && !agent(n))
+	}
+	if !other {
+		return notes, 0
+	}
+	keep := false
+	for _, n := range notes {
+		if !strings.HasPrefix(n, " ") {
+			keep = !agent(n)
+		}
+		if keep {
+			out = append(out, n)
+		} else {
+			hidden++
+		}
+	}
+	return out, hidden
 }
 
 func finished(it checklist.Item) bool {
